@@ -1,4 +1,4 @@
-# ContextLens
+# ContextLens: Making LLM Context Visible, Controllable, and Conflict-Aware
 
 ContextLens is a local HCI research prototype for inspecting and controlling the context an AI assistant receives. A user can see which memories, conversation excerpts, and document passages are selected, change them before generation, and compare how the resulting answers differ. This repository contains the ContextLens interface evaluated in the study. It uses Next.js, React, TypeScript, SQLite, and Gemma 3 4B through Ollama.
 
