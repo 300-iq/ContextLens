@@ -1,0 +1,14 @@
+@import "../components/workbench.css";
+@import "../components/demo-lab.css";
+@import "../components/context-xray.css";
+@import "../components/focused-layout.css";
+@import "../components/studio.css";
+
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button, a, input, textarea, summary { -webkit-tap-highlight-color: transparent; }
+::selection { background: #78edc6; color: #0d1d17; }

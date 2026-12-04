@@ -1,0 +1,16 @@
+node_modules/
+.contextlens/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.next/
+out/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.env*
+!.env.example
+npm-debug.log*
