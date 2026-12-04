@@ -1,10 +1,16 @@
 # ContextLens: Making LLM Context Visible, Controllable, and Conflict-Aware
 
-ContextLens is a local HCI research prototype for inspecting and controlling the context an AI assistant receives. A user can see which memories, conversation excerpts, and document passages are selected, change them before generation, and compare how the resulting answers differ. This repository contains the ContextLens interface evaluated in the study. It uses Next.js, React, TypeScript, SQLite, and Gemma 3 4B through Ollama.
+When an AI assistant gives an unexpected answer, it can be hard to tell whether an old memory, a conflicting fact, or an unrelated document was involved. ContextLens is a local HCI research prototype that lets people inspect the model's inputs, repair the context, and compare the resulting answers.
+
+[Run locally](#run-locally) · [Try the demo](#try-the-demo) · [Code structure](#code-structure)
+
+![Context X-Ray results comparing a baseline with three source-removal runs](docs/images/context-xray.png)
+
+*In this live demo, the answer changes from `CEDAR-731` to `UNKNOWN` when the access-phrase memory is excluded.*
 
 ## Run locally
 
-You need Node.js **22.13 or newer**, npm, and Ollama. Open the Ollama desktop app or run `ollama serve` in a separate terminal. Run the setup commands from the repository root.
+You'll need **Node.js 22.13 or newer**, npm, and Ollama. Open the Ollama desktop app or run `ollama serve` in a separate terminal. From the repository root, run the following commands.
 
 ```sh
 ollama pull gemma3:4b
@@ -12,51 +18,61 @@ npm ci
 npm run dev
 ```
 
-Open [ContextLens](http://127.0.0.1:3000). The app calls Ollama at `127.0.0.1:11434`. The initial model and dependency downloads need an internet connection. Inference and SQLite storage run locally without an API key. To run the production build, use `npm run build` followed by `npm start`.
+Open [the local app](http://127.0.0.1:3000) and check for **Ollama connected**. ContextLens uses Next.js, React, TypeScript, and SQLite, with Gemma 3 4B served by Ollama on `127.0.0.1:11434`. The first dependency and model downloads need internet access. Model inference runs locally and needs no API key.
 
-## Try the prototype
+For a production build, run `npm run build` followed by `npm start`.
 
-1. In **Workbench**, keep the default question about Project Lark's access phrase. Preview the request and generate an answer with **Saved memory** selected. The expected response is `CEDAR-731`.
-2. Exclude **Saved memory**, preview the updated request, and generate again. The expected response is `UNKNOWN`. The preview lets you verify that the phrase was removed from the model input, even if the model gives an unexpected answer.
-3. Open **Comparisons** and choose the two saved answers as the baseline and variation. Inspect their requests and responses side by side, including source changes and whether recorded generation controls match.
-4. Try **Context X-Ray** and select **Load X-Ray demo** for a baseline plus one run per source exclusion. In **Documents**, try a small PDF with selectable text, a TXT file, or a Markdown file. Select a passage to include it in the next request.
+## Try the demo
 
-The bundled scenarios use fictional data. Conflict resolution applies to structured facts with the same subject and field. Uploaded documents are available as selectable passages and are never automatically added to a request. Scanned PDFs need text recognition before upload.
+1. Open **Context X-Ray** and select **Load X-Ray demo**. The fictional scenario asks for Project Lark's access phrase and selects a conversation excerpt, a project brief, and a saved memory containing the phrase.
+2. Select **Review X-Ray requests**. The matrix shows a baseline with all three sources and three variants that each omit one source.
+3. Select **Start X-Ray scan** to generate all four answers with the same question, model, and settings. Use **Present X-Ray** to see the results together.
+4. Select **Inspect** on the row that removes the saved memory. The comparison shows the two answers, the excluded source text, and whether the generation controls matched. You can expand either request to inspect its inputs.
+
+![Side-by-side comparison of CEDAR-731 and UNKNOWN showing the excluded memory below the answers](docs/images/answer-comparison.png)
+
+### Use a document passage
+
+In **Documents**, upload a text-based PDF, TXT, or Markdown file. Select the passage you need and use it in **Workbench**. The request preview shows the selected passage and its source, including its page number for PDFs. Scanned PDFs need text recognition before upload.
+
+![Document reader showing two PDF passages with just the handoff passage selected](docs/images/document-passages.png)
+
+### Resolve conflicting facts
+
+In **Workbench**, open **Load an example** and choose **Two sources. One decision.** The two saved facts give different launch dates for Project Lark. Choose the revised date, `2030-05-19`, then preview and generate the answer. The saved decision shows which value was sent and which alternative was excluded.
+
+![Saved conflict decision showing the revised launch date and the excluded original date](docs/images/conflict-decision.png)
+
+## How it works
+
+1. **Select context.** Choose conversation excerpts, versioned memories, and document passages. When selected structured facts share a subject and field but disagree on the value, ContextLens requires a resolution before previewing.
+2. **Review the request.** The server saves the exact Ollama request, source versions, generation settings, and a request hash. Generation uses that saved request after validation.
+3. **Compare saved runs.** SQLite retains completed answers with their original requests, even after source edits. Comparisons show changes to the supplied context and the observed answers.
+
+Conflict detection is limited to structured facts. The X-Ray scan measures observed answer changes for the runs shown. Local data is saved in `.contextlens/contextlens.sqlite` by default, and historical answers retain the text they used when a source is removed from future requests.
 
 ## Code structure
 
 | Path | Responsibility |
 | --- | --- |
-| `src/app/` | Next.js pages, layout, shared styles, and API routes. The routes expose document import, sources, request previews, generation, history, comparisons, scans, scenarios, and model health. |
-| `src/components/` | React screens for Workbench, memory editing, document reading, Context X-Ray, and side-by-side comparisons. |
-| `src/lib/context.ts`, `src/lib/conflicts.ts` | Build the model request from selected sources and detect conflicting structured facts. |
-| `src/lib/workbench-service.ts` | Coordinate previews and generation. Generation validates the preview and sends its saved request. |
-| `src/lib/ollama.ts`, `src/lib/database.ts` | Call the local Ollama API and persist source versions, request snapshots, answers, comparisons, and scans in SQLite. |
-| `src/lib/documents.ts`, `src/lib/document-upload.ts`, `src/lib/document-parser.ts` | Validate uploads, extract text, and turn documents into passages with provenance. |
-| `src/lib/comparison.ts`, `src/lib/scan.ts` | Compute source differences and validate the controls for comparisons and source-removal scans. |
-| `src/lib/seeds.ts`, `src/lib/experiments.ts` | Provide fictional sources and repeatable demo scenarios. |
-| `scripts/` | PDF extraction worker, Ollama diagnostic, and restart/persistence test. |
-| `src/lib/*.test.ts`, `tests/` | Vitest tests and Playwright browser tests, with programmatically generated fixtures. |
-
-The main request flow is **select sources → resolve structured conflicts → preview → generate → compare**. The preview records which source versions and model settings are selected. A completed answer retains that snapshot, allowing a user to inspect an earlier result after editing a memory or changing a source selection.
+| [`src/app/`](src/app/) | Next.js pages, layout, styles, and route handlers for sources, previews, generation, history, and demo scenarios. |
+| [`src/components/`](src/components/) | React views for Workbench, document reading, Context X-Ray, and side-by-side comparisons. |
+| [`context.ts`](src/lib/context.ts), [`conflicts.ts`](src/lib/conflicts.ts) | Build the model request from selected source versions and detect conflicting structured facts. |
+| [`workbench-service.ts`](src/lib/workbench-service.ts) | Coordinate request preview, validation, generation, and saving the completed answer. |
+| [`ollama.ts`](src/lib/ollama.ts), [`database.ts`](src/lib/database.ts) | Connect to local Gemma inference and persist source versions, requests, answers, and saved experiments. |
+| [`document-upload.ts`](src/lib/document-upload.ts), [`document-parser.ts`](src/lib/document-parser.ts), [`documents.ts`](src/lib/documents.ts) | Validate imports, extract text, and preserve passage and page references. |
+| [`comparison.ts`](src/lib/comparison.ts), [`scan.ts`](src/lib/scan.ts) | Compute answer and context differences and check the controls for source-removal scans. |
+| [`seeds.ts`](src/lib/seeds.ts), [`experiments.ts`](src/lib/experiments.ts) | Provide fictional sources and repeatable demo scenarios. |
+| [`scripts/`](scripts/), [`tests/`](tests/) | PDF extraction worker, live diagnostics, persistence checks, and Playwright browser tests. Vitest unit tests sit alongside the modules in `src/lib/`. |
 
 ## Verify the setup
 
+Run the static checks and unit tests with `npm run lint`, `npm run typecheck`, and `npm test`. To test the production build in Chromium, run the commands below.
+
 ```sh
-npm run lint
-npm run typecheck
-npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
 
-With Ollama running and `gemma3:4b` downloaded, run the live checks.
-
-```sh
-npm run test:ollama -- --repeat=5
-OLLAMA_LIVE=1 npm run test:e2e
-npm run test:persistence
-```
-
-The browser tests start a separate instance on port `3100` with a temporary database. Local app data lives in `.contextlens/contextlens.sqlite` by default. Earlier answers retain the source text they used when a memory or document is removed from future selections. Keep the database, exports, and any uploaded study materials outside version control.
+With Ollama running and `gemma3:4b` installed, use `npm run test:ollama` for a quick model check, `OLLAMA_LIVE=1 npm run test:e2e` for live browser tests, and `npm run test:persistence` to check that saved records survive a restart. The browser tests launch a separate app instance on port `3100` with a temporary database.
